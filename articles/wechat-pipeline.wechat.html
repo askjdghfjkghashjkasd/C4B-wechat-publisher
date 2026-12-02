@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>把公众号排版从 2 小时压到 2 分钟：一条确定性 Markdown→微信富文本流水线</title></head>
+<body style="margin:0;background:#eef1f5;">
+<div style="max-width:720px;margin:0 auto;padding:16px 8px 40px;">
+<div style="background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.06);padding:20px 18px;">
+<section id="wx-body" style="margin:0 auto;padding:8px 4px;max-width:677px;font-size:16px;line-height:1.75;color:#2b2b2b;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;word-break:break-word;">
+<h1 style="margin:32px 0 16px;font-size:22px;font-weight:700;line-height:1.4;color:#141414;">把公众号排版从 2 小时压到 2 分钟：一条确定性 Markdown→微信富文本流水线</h1>
+<p style="margin:0 0 16px;">上周三晚上十点，我第三次把同一篇文章粘进公众号后台。第一次字号偏大，第二次行距被吃掉，第三次加粗整段失效——而我当时改的只是文末一行小字。那天我算了一笔账：这篇 1800 字的文章，写作 70 分钟，排版 95 分钟。<strong style="font-weight:700;color:#141414;">排版比写作更贵。</strong></p>
+<p style="margin:0 0 16px;">这不是我一个人的问题。任何一个用 Markdown 写作、却要在公众号发布的人，都在做同一件重复劳动：把语义结构，手工翻译成编辑器能接受的样式。翻译过程不可复用、不可测试、不可回滚，每次都要重来。</p>
+<p style="margin:0 0 16px;">于是我把它做成了一条流水线：<code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">wechat-publisher</code>——输入 Markdown，输出一段可以直接 Cmd+V 进公众号后台的富文本，全程内联样式、零依赖、可测试。</p>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">一、微信编辑器到底会剥掉什么</h2>
+<p style="margin:0 0 16px;">先别急着写代码。摸清约束，比选择技术栈重要得多。我做了三次对照实验，结论只有三条，但每一条都决定架构：</p>
+<ol style="margin:0 0 16px;padding-left:22px;"><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;"><code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&lt;style&gt;</code> 标签和 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">class</code> 一律失效。</strong> 粘贴后样式全丢，只剩语义标签的默认外观。所以样式必须写进每个元素的 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">style</code> 属性里——这就是&quot;内联渲染&quot;，也是为什么几乎所有公众号排版器都是&quot;内联化&quot;方案。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">正文外链不可点击。</strong> 微信公众号不允许正文里跳出公众号体系，<code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&lt;a href&gt;</code> 会被静默处理成纯文本。所以&quot;链接&quot;这个 Markdown 里最常见的元素，必须换一种表达方式存在。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">图片必须来自微信素材库。</strong> 本地路径或外部 URL 的 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&lt;img&gt;</code> 在保存时会失效，正确做法是先上传到素材库，再把 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">mmbiz.qpic.cn</code> 的地址填回去。</li></ol>
+<p style="margin:0 0 16px;">把这三条反过来读，就是产品定义：<strong style="font-weight:700;color:#141414;">一切样式内联、一切外链降级、一切图片后置</strong>。这是约束驱动的设计，不是审美选择。</p>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">二、为什么不直接用现成的排版器</h2>
+<p style="margin:0 0 16px;">现成的在线排版工具能解决 80% 的问题，但有三处我接受不了：</p>
+<ul style="margin:0 0 16px;padding-left:22px;"><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">不可测。</strong> 我不知道它内部怎么处理代码块里的 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&lt;div&gt;</code>，也不知道表格在窄屏会不会溢出。出了问题只能靠眼睛看。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">样式同质化。</strong> 模板库就那么几套，用的人越多，辨识度越低。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">不可嵌入流程。</strong> 我的文章在仓库里是 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">.md</code>，如果每次都要复制到网页工具、点一堆按钮、再复制回来，中间多出两次人工搬运，出错点反而增加。</li></ul>
+<p style="margin:0 0 16px;">我要的不是模板，是一个<strong style="font-weight:700;color:#141414;">能进 CI、能被 diff、能被测试的渲染函数</strong>。</p>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">三、流水线：三层结构</h2>
+<pre style="margin:0 0 16px;padding:14px 16px;border-radius:8px;background:#1f2430;color:#e6e6e6;font-size:13px;line-height:1.6;overflow-x:auto;white-space:pre;" data-lang=""><code>Markdown 源文件
+   ↓ ① 语义解析（标题/段落/列表/引用/代码/表格）
+   ↓ ② 主题映射（一套 THEME 常量，集中定义所有样式）
+   ↓ ③ 内联渲染（style 属性注入 + 链接降级 + HTML 转义）
+富文本 HTML（预览页 + 一键复制）</code></pre>
+<p style="margin:0 0 16px;">第一层是纯结构识别，不做样式判断。第二层是唯一的&quot;设计&quot;发生地：所有字号、行距、颜色、圆角都集中在 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">THEME</code> 对象里，改主题只改一个地方。第三层负责两件容易出错的事——把 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&lt;div&gt;</code> 这类字符转义成 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&amp;lt;div&amp;gt;</code>，以及把链接改写成脚注。</p>
+<p style="margin:0 0 16px;">代码块的处理值得单独说：它必须<strong style="font-weight:700;color:#141414;">先转义、再包样式</strong>。顺序反了，代码里的尖括号就会变成真实标签，把整段结构撑爆。这是个典型的顺序依赖缺陷，只靠肉眼几乎发现不了——所以我给它写了专门的测试。</p>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">四、四个关键取舍</h2>
+<p style="margin:0 0 16px;"><strong style="font-weight:700;color:#141414;">① 外链降级为&quot;正文锚点 + 文末脚注&quot;。</strong> 链接不消失，而是变成 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">关键词[1]</code>，文末统一列出&quot;参考链接&quot;。读者能看到出处，编辑器的限制也没被破坏。这是&quot;在约束内保留信息&quot;，不是&quot;砍掉功能&quot;。</p>
+<p style="margin:0 0 16px;"><strong style="font-weight:700;color:#141414;">② 正文宽度锁 677px。</strong> 这是公众号正文的实际容器宽度。锁死它，意味着预览页和手机上的换行位置基本一致——排版一致性的本质是容器一致性。</p>
+<p style="margin:0 0 16px;"><strong style="font-weight:700;color:#141414;">③ 代码块用深色背景。</strong> 不是为了好看，是为了和正文形成强对比，让代码在长文里能被&quot;一眼跳过&quot;或&quot;一眼定位&quot;。深色底还顺便掩盖了移动端字体渲染的细微差异。</p>
+<p style="margin:0 0 16px;"><strong style="font-weight:700;color:#141414;">④ 零依赖。</strong> 不引入 markdown-it、不引入 PostCSS。原因很实际：依赖越少，渲染越确定；同样输入永远同样输出，我才能写出&quot;两次渲染结果必须完全相等&quot;的测试。</p>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">五、怎么验证它真的可靠</h2>
+<p style="margin:0 0 16px;">工具类项目最怕&quot;演示能跑、边界就崩&quot;。我按四类风险写了 14 条测试：</p>
+<ul style="margin:0 0 16px;padding-left:22px;"><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">约束类</strong>：输出里不许出现 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">&lt;style&gt;</code>，不许出现 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">class</code>，正文不许出现 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">href</code>。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">正确类</strong>：标题层级、加粗、行内代码、表格结构、四种列表、引用、分隔线各自渲染正确。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">安全类</strong>：代码块里的 HTML 必须转义；<code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">escapeHtml</code> 要处理引号和尖括号。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">稳定性类</strong>：同一输入渲染两次，输出必须逐字节相同；缺少一级标题时使用兜底标题。</li></ul>
+<p style="margin:0 0 16px;">另外输出一份排版统计（标题数/段落数/列表项/代码块/表格/图片/脚注/正文字符数）。它的用途不是炫技，而是<strong style="font-weight:700;color:#141414;">发表前的自检清单</strong>：如果一篇文章显示&quot;段落 1 段、正文 9000 字符&quot;，那几乎可以确定是段落分隔写错了。</p>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">六、边界与失败模式</h2>
+<p style="margin:0 0 16px;">诚实列出它做不到的事：</p>
+<ul style="margin:0 0 16px;padding-left:22px;"><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">不支持嵌套列表和复杂表格合并单元格。</strong> 微信里的嵌套列表在移动端极易错位，我有意不支持。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">图片仍需人工上传。</strong> 渲染只保留 <code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">alt</code> 和占位，<code style="padding:2px 5px;border-radius:4px;background:#f2f3f5;font-size:14px;font-family:Menlo,Consolas,monospace;color:#c7254e;">mmbiz</code> 地址必须由运营侧回填，这一步无法绕过。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">脚注不是真超链接。</strong> 读者需要手动复制链接，这是平台限制下的次优解。</li><li style="margin:0 0 8px;"><strong style="font-weight:700;color:#141414;">主题是单一套。</strong> 没有多模板，因为多模板意味着多套需要回归测试的样式分支。</li></ul>
+<h2 style="margin:28px 0 14px;padding-left:10px;border-left:4px solid #2f6fed;font-size:19px;font-weight:700;line-height:1.4;color:#141414;">收尾</h2>
+<p style="margin:0 0 16px;">这条流水线把我每周两三次的排版劳动，从&quot;90 分钟手工翻译&quot;压到&quot;一条命令 + 一次粘贴&quot;。但更重要的是它改变了工作的性质：排版从<strong style="font-weight:700;color:#141414;">每次都要重新做的体力活</strong>，变成<strong style="font-weight:700;color:#141414;">一次写对、之后只管调主题的资产</strong>。</p>
+<p style="margin:0 0 16px;">工具的价值从来不是替你做判断，而是把不需要判断的部分搬走，让你把注意力留给真正需要判断的地方——比如这句话到底该不该删。</p>
+<hr style="margin:28px 0;border:none;border-top:1px solid #e6e8eb;">
+<p style="margin:0 0 16px;">调用方式：</p>
+<pre style="margin:0 0 16px;padding:14px 16px;border-radius:8px;background:#1f2430;color:#e6e6e6;font-size:13px;line-height:1.6;overflow-x:auto;white-space:pre;" data-lang="bash"><code>node bin/wxpub.mjs render articles/post.md --out articles/post.wechat.html
+node test --test wechat-publisher/test/</code></pre>
+<p style="margin:0 0 16px;">输出是一个带&quot;复制正文到公众号编辑器&quot;按钮的预览页。复制后到后台正文区直接粘贴，样式随内联属性一起带入。</p>
+</section>
+<hr style="margin:28px 0;border:none;border-top:1px solid #e6e8eb;">
+<button id="copy" style="display:block;width:100%;padding:12px;border:none;border-radius:8px;background:#2f6fed;color:#fff;font-size:15px;font-weight:700;cursor:pointer;">复制正文到公众号编辑器</button>
+<p id="hint" style="margin:10px 0 0;font-size:13px;color:#8a9099;text-align:center;">复制后到公众号后台正文区直接粘贴（Cmd/Ctrl+V），样式随内联属性一起带入。</p>
+</div></div>
+<script>
+document.getElementById('copy').addEventListener('click', function () {
+  var el = document.getElementById('wx-body');
+  var html = el.innerHTML;
+  function done() { document.getElementById('hint').textContent = '已复制 ' + html.length + ' 字符，去公众号后台粘贴即可。'; }
+  if (navigator.clipboard && window.ClipboardItem) {
+    var item = new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([el.innerText], { type: 'text/plain' }) });
+    navigator.clipboard.write([item]).then(done, done);
+  } else {
+    var r = document.createRange(); r.selectNode(el);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    document.execCommand('copy'); s.removeAllRanges(); done();
+  }
+});
+</script>
+</body></html>
