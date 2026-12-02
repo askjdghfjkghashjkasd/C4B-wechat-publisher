@@ -8,7 +8,8 @@
 | --- | --- |
 | **wechat-publisher 技能** | `wechat-publisher/`（`SKILL.md` + `bin/wxpub.mjs` + `test/wxpub.test.mjs`） |
 | **文章（源文件）** | `articles/wechat-pipeline.md` |
-| **文章（发布版）** | `articles/wechat-pipeline.wechat.html`（在线预览见仓库 Pages） |
+| **文章链接（在线可访问）** | https://askjdghfjkghashjkasd.github.io/C4B-wechat-publisher/articles/wechat-pipeline.wechat.html |
+| **文章（发布版源文件）** | `articles/wechat-pipeline.wechat.html`（GitHub Pages 托管，打开即可一键复制正文） |
 | **AI 日志** | `docs/AI日志.md` |
 | **AAR** | `docs/AAR.md` |
 
@@ -32,7 +33,7 @@ node --test wechat-publisher/test/
 wechat-publisher/
 ├── SKILL.md                 技能说明（何时用/怎么用/边界）
 ├── bin/wxpub.mjs            渲染器：解析 → 主题映射 → 内联渲染
-└── test/wxpub.test.mjs      14 条测试（约束/正确/安全/稳定性）
+└── test/wxpub.test.mjs      13 条测试（约束/正确/安全/稳定性）
 articles/
 ├── wechat-pipeline.md       文章源文件
 └── wechat-pipeline.wechat.html  渲染产物（带一键复制按钮）
